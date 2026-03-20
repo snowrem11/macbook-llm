@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""
+Интерактивный CLI-чат с Qwen2.5-0.5B
+Запуск: qwen
+"""
+
+import sys
+from llama_cpp import Llama
+
+MODEL_PATH = "/opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+N_CTX = 512  # Размер контекста (оптимизировано для 2 ГБ RAM)
+MAX_TOKENS = 256
+
+def main():
+    try:
+        llm = Llama(model_path=MODEL_PATH, n_ctx=N_CTX, verbose=False)
+    except Exception as e:
+        print(f"Ошибка загрузки модели: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    print("╔════════════════════════════════════════╗")
+    print("║   Qwen2.5-0.5B готов к работе!        ║")
+    print("║   Введите 'quit' для выхода           ║")
+    print("╚════════════════════════════════════════╝")
+    print()
+
+    while True:
+        try:
+            user_input = input("Вы: ").strip()
+            
+            if user_input.lower() in ('quit', 'exit', 'q'):
+                print("До свидания!")
+                break
+            
+            if not user_input:
+                continue
+
+            response = llm(
+                user_input,
+                max_tokens=MAX_TOKENS,
+                stop=["\n\n", "Вы:", "User:"],
+                echo=False
+            )
+            
+            text = response['choices'][0]['text'].strip()
+            print(f"Qwen: {text}\n")
+
+        except KeyboardInterrupt:
+            print("\n\nПрервано. Введите 'quit' для выхода.\n")
+        except EOFError:
+            print("\n")
+            break
+
+if __name__ == "__main__":
+    main()

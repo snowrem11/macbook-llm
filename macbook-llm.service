@@ -1,0 +1,18 @@
+[Unit]
+Description=Qwen2.5-0.5B LLM Server
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/qwen
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=macbook-llm
+
+# Оптимизация памяти для 2 ГБ RAM
+LimitRSS=1500000000
+
+[Install]
+WantedBy=multi-user.target
