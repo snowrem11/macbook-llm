@@ -1,17 +1,27 @@
 [Unit]
-Description=Qwen2.5-0.5B LLM Server
+Description=Qwen2.5-0.5B LLM HTTP Server
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/qwen
+
+# Запускаем HTTP-сервер llama-cpp-python (OpenAI-совместимый API на порту 8080)
+# Интерактивный чат (qwen) использовать как сервис нельзя — он требует stdin.
+ExecStart=/opt/macbook-llm-venv/bin/python3 -m llama_cpp.server \
+    --model /opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf \
+    --n_ctx 512 \
+    --host 127.0.0.1 \
+    --port 8080 \
+    --chat_format chatml
+
 Restart=on-failure
 RestartSec=10
+
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=macbook-llm
 
-# Оптимизация памяти для 2 ГБ RAM
+# Ограничение RSS-памяти: 1.5 ГБ (1 500 000 000 байт)
 LimitRSS=1500000000
 
 [Install]
