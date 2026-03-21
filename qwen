@@ -1,55 +1,114 @@
 #!/usr/bin/env python3
 """
-Интерактивный CLI-чат с Qwen2.5-0.5B
+Интерактивный CLI-чат с Qwen2.5-0.5B-Instruct
 Запуск: qwen
 """
 
 import sys
+import os
+
+# Путь к venv — используем pip-пакет из виртуального окружения
+VENV_SITE = "/opt/macbook-llm-venv/lib"
+if os.path.isdir(VENV_SITE):
+    import glob
+    site_packages = glob.glob(f"{VENV_SITE}/python3*/site-packages")
+    if site_packages:
+        sys.path.insert(0, site_packages[0])
+
 from llama_cpp import Llama
 
 MODEL_PATH = "/opt/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
-N_CTX = 512  # Размер контекста (оптимизировано для 2 ГБ RAM)
+N_CTX      = 512   # Размер контекста (оптимизировано для 2 ГБ RAM)
 MAX_TOKENS = 256
+MAX_HISTORY = 6    # Максимум пар сообщений в истории (экономим память)
+
+SYSTEM_PROMPT = (
+    "You are a helpful assistant. "
+    "Answer concisely and in the same language the user writes in."
+)
+
+
+def trim_history(messages: list) -> list:
+    """Оставляем только последние MAX_HISTORY пар + системное сообщение."""
+    system = [m for m in messages if m["role"] == "system"]
+    conversation = [m for m in messages if m["role"] != "system"]
+    if len(conversation) > MAX_HISTORY * 2:
+        conversation = conversation[-(MAX_HISTORY * 2):]
+    return system + conversation
+
 
 def main():
+    # ── Загрузка модели ────────────────────────────────────────────────────────
+    if not os.path.isfile(MODEL_PATH):
+        print(
+            f"Ошибка: файл модели не найден: {MODEL_PATH}\n"
+            "Запустите установку: sudo ./install.sh",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    print("Загрузка модели, подождите...")
     try:
-        llm = Llama(model_path=MODEL_PATH, n_ctx=N_CTX, verbose=False)
+        llm = Llama(
+            model_path=MODEL_PATH,
+            n_ctx=N_CTX,
+            verbose=False,          # True — если нужна отладка
+        )
     except Exception as e:
         print(f"Ошибка загрузки модели: {e}", file=sys.stderr)
         sys.exit(1)
 
+    # ── Приветствие ────────────────────────────────────────────────────────────
     print("╔════════════════════════════════════════╗")
     print("║   Qwen2.5-0.5B готов к работе!        ║")
-    print("║   Введите 'quit' для выхода           ║")
+    print("║   Введите 'quit' для выхода            ║")
     print("╚════════════════════════════════════════╝")
     print()
 
+    # История диалога: начинаем с системного промпта
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    # ── Основной цикл ──────────────────────────────────────────────────────────
     while True:
         try:
             user_input = input("Вы: ").strip()
-            
-            if user_input.lower() in ('quit', 'exit', 'q'):
-                print("До свидания!")
-                break
-            
-            if not user_input:
-                continue
-
-            response = llm(
-                user_input,
-                max_tokens=MAX_TOKENS,
-                stop=["\n\n", "Вы:", "User:"],
-                echo=False
-            )
-            
-            text = response['choices'][0]['text'].strip()
-            print(f"Qwen: {text}\n")
-
         except KeyboardInterrupt:
             print("\n\nПрервано. Введите 'quit' для выхода.\n")
+            continue
         except EOFError:
-            print("\n")
+            print()
             break
+
+        if not user_input:
+            continue
+
+        if user_input.lower() in ("quit", "exit", "q"):
+            print("До свидания!")
+            break
+
+        # Добавляем сообщение пользователя и обрезаем историю
+        messages.append({"role": "user", "content": user_input})
+        messages = trim_history(messages)
+
+        try:
+            response = llm.create_chat_completion(
+                messages=messages,
+                max_tokens=MAX_TOKENS,
+                stop=["<|im_end|>", "<|im_start|>"],
+                temperature=0.7,
+            )
+            text = response["choices"][0]["message"]["content"].strip()
+        except Exception as e:
+            print(f"Ошибка генерации: {e}\n", file=sys.stderr)
+            # Убираем последнее сообщение пользователя из истории при ошибке
+            messages.pop()
+            continue
+
+        # Сохраняем ответ модели в историю
+        messages.append({"role": "assistant", "content": text})
+
+        print(f"Qwen: {text}\n")
+
 
 if __name__ == "__main__":
     main()
